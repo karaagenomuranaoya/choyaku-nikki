@@ -13,28 +13,26 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
 
-    // フォント読み込み（安定版）
+    // フォント読み込み（明朝体とゴシック体）
     const fontData = await fetch(
       new URL('https://github.com/googlefonts/noto-cjk/raw/main/Sans/OTF/Japanese/NotoSansCJKjp-Bold.otf', import.meta.url)
     ).then((res) => res.arrayBuffer());
 
     if (!id) return new Response('Missing id', { status: 400 });
 
+    // input_text（原文）も取得する
     const { data, error } = await supabase
-        .from('diagnoses')
-        .select('*')
+        .from('choyaku_logs')
+        .select('input_text, title, catchphrase, style')
         .eq('id', id)
         .single();
 
     if (error || !data) return new Response('Result not found', { status: 404 });
 
-    // DB構造変更に対応: rank_name -> title
-    // 古いデータとの互換性のため data.title がなければ data.rank_name を使う（データ移行したならtitleだけでOK）
-    const title = data.title || data.rank_name;
-    const { grade, score, answer, image_url, pick_up_phrase } = data;
+    const { input_text, title, catchphrase, style } = data;
     
-    const displayText = pick_up_phrase || (answer.length > 20 ? answer.substring(0, 19) + "..." : answer);
-    const formattedScore = new Intl.NumberFormat('en-US').format(score);
+    // 入力テキストが長すぎる場合は省略
+    const truncatedInput = input_text.length > 45 ? input_text.substring(0, 44) + "..." : input_text;
 
     return new ImageResponse(
       (
@@ -43,98 +41,111 @@ export async function GET(req: NextRequest) {
             height: '100%',
             width: '100%',
             display: 'flex',
-            flexDirection: 'column',
+            flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'center',
-            backgroundColor: '#050000',
+            backgroundColor: '#1a120b', // デスクの色（ダークブラウン）
+            backgroundImage: 'radial-gradient(circle at 50% 50%, #2c1e16 0%, #0f0a06 100%)',
             padding: '40px',
             fontFamily: 'NotoSansJP',
-            backgroundImage: 'radial-gradient(circle at 50% 50%, #1a0000 0%, #000000 100%)',
           }}
         >
-          <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '10px', background: '#8b0000' }} />
-          <div style={{ position: 'absolute', bottom: 0, left: 0, width: '100%', height: '10px', background: '#8b0000' }} />
-
+          {/* 左側：事実（メモ書き） */}
           <div
             style={{
+              width: '45%',
+              height: '80%',
+              backgroundColor: '#f5f5f0', // 古紙の色
+              color: '#2c1e16',
               display: 'flex',
-              width: '100%',
-              height: '100%',
-              backgroundColor: 'rgba(20, 0, 0, 0.9)',
-              borderRadius: '10px',
-              border: '4px solid #3f0000',
-              padding: '40px',
-              boxShadow: '0 0 60px rgba(255,0,0,0.1)',
-              overflow: 'hidden',
-              flexDirection: 'row',
+              flexDirection: 'column',
+              padding: '30px',
+              borderRadius: '2px',
+              boxShadow: '5px 5px 15px rgba(0,0,0,0.5)',
+              transform: 'rotate(-2deg)',
+              marginRight: '-20px', // 重ねる
+              zIndex: 1,
+              position: 'relative',
             }}
           >
-            {/* 左側：Gradeと画像と称号 */}
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '35%', justifyContent: 'center', borderRight: '2px solid #500000', paddingRight: '20px' }}>
-              
-              <div style={{ fontSize: '70px', fontWeight: '900', color: '#ff0000', fontStyle: 'italic', marginBottom: '15px', textShadow: '4px 4px 0px #3f0000', lineHeight: 1 }}>
-                {grade}
-              </div>
+            {/* クリップ装飾（擬似） */}
+            <div style={{ position: 'absolute', top: '-15px', left: '40%', width: '20%', height: '30px', backgroundColor: '#78909c', borderRadius: '15px' }} />
+            
+            <div style={{ fontSize: '20px', color: '#8d6e63', marginBottom: '20px', fontWeight: 'bold', letterSpacing: '0.1em' }}>
+              INVESTIGATION LOG
+            </div>
+            <div style={{ fontSize: '32px', lineHeight: '1.4', fontWeight: 'bold' }}>
+              {truncatedInput}
+            </div>
+            <div style={{ marginTop: 'auto', fontSize: '16px', color: '#a1887f', borderTop: '2px dashed #d7ccc8', paddingTop: '10px' }}>
+              Case: #FACT
+            </div>
+          </div>
 
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={image_url}
-                alt={grade}
-                style={{
-                  width: '240px',
-                  height: '240px',
-                  borderRadius: '10px',
-                  border: '4px solid #500000',
-                  objectFit: 'cover',
-                  marginBottom: '20px',
-                  filter: 'grayscale(50%) contrast(1.2)',
-                }}
-              />
+          {/* 矢印（変換） */}
+          <div style={{ 
+            fontSize: '60px', 
+            color: '#d4a373', 
+            zIndex: 3, 
+            textShadow: '0 0 10px #000',
+            margin: '0 20px' 
+          }}>
+            ▶
+          </div>
 
-              <div style={{ fontSize: '24px', fontWeight: '900', color: '#ffffff', textAlign: 'center' }}>
-                {title}
-              </div>
+          {/* 右側：超訳（本の表紙） */}
+          <div
+            style={{
+              width: '45%',
+              height: '90%',
+              backgroundColor: '#3e2723', // 革表紙の色
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '30px',
+              borderRadius: '5px 10px 10px 5px',
+              borderLeft: '10px solid #281a16', // 背表紙
+              boxShadow: '10px 10px 30px rgba(0,0,0,0.7)',
+              transform: 'rotate(2deg)',
+              zIndex: 2,
+              position: 'relative',
+              border: '2px solid #5d4037'
+            }}
+          >
+            {/* 枠線装飾 */}
+            <div style={{ position: 'absolute', top: '10px', left: '15px', right: '10px', bottom: '10px', border: '2px solid #8d6e63', borderRadius: '0 5px 5px 0' }} />
+
+            <div style={{ fontSize: '18px', color: '#d4a373', letterSpacing: '0.3em', marginBottom: '30px' }}>NOVELIZED</div>
+
+            {/* タイトル */}
+            <div style={{ 
+              fontSize: '48px', 
+              fontWeight: '900', 
+              color: '#ffecb3', // 金箔色
+              textAlign: 'center', 
+              lineHeight: 1.2,
+              marginBottom: '30px',
+              textShadow: '2px 2px 0px #1a120b'
+            }}>
+              {title}
             </div>
 
-            {/* 右側：キラーフレーズとスコア */}
-            <div style={{ display: 'flex', flexDirection: 'column', width: '65%', paddingLeft: '40px', justifyContent: 'space-between' }}>
-              
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', borderBottom: '2px solid #500000', paddingBottom: '10px' }}>
-                <div style={{ fontSize: '24px', color: '#8b0000', fontWeight: '900', letterSpacing: '0.1em' }}>AI 狂愛コロシアム</div>
-                <div style={{ fontSize: '16px', color: '#666' }}>madlove-coliseum.vercel.app</div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-                <div style={{ fontSize: '14px', color: '#ff0000', marginBottom: '15px', fontWeight: '900', letterSpacing: '0.2em' }}>PICK UP MADNESS</div>
-                <div style={{ 
-                  fontSize: '42px', 
-                  fontWeight: '900', 
-                  color: '#ffffff', 
-                  textAlign: 'center', 
-                  lineHeight: '1.4',
-                  textShadow: '0 0 20px rgba(255,255,255,0.2)',
-                  wordBreak: 'break-all',
-                  display: 'flex',
-                }}>
-                  {displayText}
-                </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
-                <div style={{ fontSize: '16px', color: '#8b0000', marginBottom: '0px', letterSpacing: '0.2em', fontWeight: '900' }}>TOTAL SCORE</div>
-                <div style={{ 
-                  fontSize: '90px', 
-                  fontWeight: '900', 
-                  color: '#ff0000', 
-                  lineHeight: 1,
-                  fontStyle: 'italic',
-                  textShadow: '5px 5px 0px #300000',
-                  letterSpacing: '-3px'
-                }}>
-                  {formattedScore}
-                </div>
-              </div>
-
+            {/* 帯 */}
+            <div style={{ 
+              width: '110%',
+              backgroundColor: '#d4a373', // 帯の金色
+              color: '#2c1e16',
+              padding: '15px',
+              fontSize: '24px', 
+              fontWeight: 'bold',
+              textAlign: 'center',
+              transform: 'rotate(-2deg)',
+              boxShadow: '0 4px 10px rgba(0,0,0,0.3)',
+              position: 'absolute',
+              bottom: '50px'
+            }}>
+              {catchphrase}
             </div>
           </div>
         </div>
@@ -142,6 +153,7 @@ export async function GET(req: NextRequest) {
       { width: 1200, height: 630, fonts: [{ name: 'NotoSansJP', data: fontData, style: 'normal' }] }
     );
   } catch (e: any) {
+    console.error(e);
     return new Response(`Failed to generate image`, { status: 500 });
   }
 }
